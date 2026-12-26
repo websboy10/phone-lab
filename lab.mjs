@@ -75,7 +75,7 @@ try {
   if (language) { sim("spawn", UDID, "defaults", "write", "-g", "AppleLanguages", "-array", language); sim("shutdown", UDID); sim("boot", UDID); sim("bootstatus", UDID); }
   for (let i = 0; i < 60; i++) { try { await fetch(HUB + "/status"); break; } catch { await sleep(500); } }
   const app = ["wda/WebDriverAgentRunner-Runner.app"].find(existsSync);
-  const caps = { platformName: "iOS", browserName: "Safari", "appium:automationName": "XCUITest", "appium:udid": UDID, "appium:platformVersion": IOS, "appium:newCommandTimeout": 600, "appium:wdaLaunchTimeout": 400_000, "appium:simulatorStartupTimeout": 480_000, "appium:safariInitialUrl": "about:blank", "appium:webviewConnectTimeout": 90_000, "appium:connectHardwareKeyboard": false, "appium:forceSimulatorSoftwareKeyboardPresence": true, ...(app ? { "appium:usePreinstalledWDA": true, "appium:prebuiltWDAPath": process.cwd() + "/" + app } : {}) };
+  const caps = { platformName: "iOS", browserName: "Safari", "appium:automationName": "XCUITest", "appium:udid": UDID, "appium:platformVersion": IOS, "appium:newCommandTimeout": 600, "appium:wdaLaunchTimeout": 400_000, "appium:simulatorStartupTimeout": 480_000, "appium:isHeadless": true, "appium:safariInitialUrl": "about:blank", "appium:webviewConnectTimeout": 90_000, "appium:connectHardwareKeyboard": false, "appium:forceSimulatorSoftwareKeyboardPresence": true, ...(app ? { "appium:usePreinstalledWDA": true, "appium:prebuiltWDAPath": process.cwd() + "/" + app } : {}) };
   const start = async (c) => { sid = (await call("POST", "/session", { capabilities: { alwaysMatch: c } })).sessionId; };
   try { await start(caps).catch(() => start(caps)); }
   catch (e) { // Safari does not let us into the page: fingers and pictures still work
