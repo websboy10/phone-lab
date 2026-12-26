@@ -31,8 +31,8 @@ async function find(using, value, ms = 8000) {
     try { return idOf(await call("POST", "/element", { using, value })); } catch (e) { if (Date.now() > end) throw e; await sleep(400); }
   }
 }
-const pick = `const v = arguments[0], b = [...document.querySelectorAll("a,button,[role=button],label,input,textarea,summary,select")].filter((e) => e.getClientRects().length && !e.closest("[inert]"));
-  const e = v.startsWith("=") ? b.find((e) => (e.getAttribute("aria-label") || e.textContent).trim() === v.slice(1)) || b.find((e) => (e.getAttribute("aria-label") || e.textContent).trim().startsWith(v.slice(1))) : document.querySelector(v);`;
+const pick = `const want = arguments[0], b = [...document.querySelectorAll("a,button,[role=button],label,input,textarea,summary,select")].filter((e) => e.getClientRects().length && !e.closest("[inert]"));
+  const e = want.startsWith("=") ? b.find((e) => (e.getAttribute("aria-label") || e.textContent).trim() === want.slice(1)) || b.find((e) => (e.getAttribute("aria-label") || e.textContent).trim().startsWith(want.slice(1))) : document.querySelector(want);`;
 /** Where the page starts on the glass: the web view's own frame, plus how far the keyboard has pushed the page. */
 async function tapAt(x, y) { await context(true); await mobile("tap", { x: Math.round(x), y: Math.round(y) }); await sleep(250); }
 async function onGlass(sel) {
