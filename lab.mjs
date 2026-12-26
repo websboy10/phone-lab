@@ -49,6 +49,7 @@ async function onGlass(sel) {
   return { x: w.x + r.x, y: w.y + r.y };
 }
 
+let film;
 const run = {
   async go(u) { await context(false).catch(() => {}); if (web) await call("POST", "/url", { url: u }); else { sim("openurl", UDID, u); await sleep(2500); } },
   wait: (ms) => sleep(ms),
@@ -65,11 +66,12 @@ const run = {
   async safari() { await context(true); await mobile("activateApp", { bundleId: "com.apple.mobilesafari" }); await sleep(1500); },
   async app(id) { await context(true); await mobile("activateApp", { bundleId: id }); await sleep(1500); },
   language() {}, // done before Safari starts, see below
+  async film(on) { if (on) film = spawn("xcrun", ["simctl", "io", UDID, "recordVideo", "--codec=h264", `out/${on}.mp4`], { stdio: "ignore" }); else { film?.kill("SIGINT"); film = undefined; await sleep(2500); } }, // seconds only: it slows the phone down and takes hundreds of megabytes
   text(size) { sim("ui", UDID, "content_size", size); },
   look(mode) { sim("ui", UDID, "appearance", mode); },
 };
 
-let film, bad = 0;
+let bad = 0;
 try {
   const { language } = steps.find((s) => s.language) ?? {};
   if (language) { sim("spawn", UDID, "defaults", "write", "-g", "AppleLanguages", "-array", language); sim("shutdown", UDID); sim("boot", UDID); sim("bootstatus", UDID); }
@@ -83,15 +85,15 @@ try {
     const { browserName, "appium:safariInitialUrl": _, ...bare } = caps; await start({ ...bare, "appium:bundleId": "com.apple.mobilesafari" }); web = false;
   }
   console.log("safari is open", Math.round(performance.now() / 1000));
-  film = spawn("xcrun", ["simctl", "io", UDID, "recordVideo", "--codec=h264", "out/film.mp4"], { stdio: "ignore" });
   for (const [i, step] of steps.entries()) {
+    if (performance.now() > 17 * 60_000) { bad++; notes.push({ i, error: "no time left" }); break; }
     const [[what, arg]] = Object.entries(step);
-    try { const got = await run[what](arg); notes.push({ i, ...step, ...(got === undefined ? {} : { got }) }); }
+    try { const got = await run[what](arg); notes.push({ i, at: Math.round(performance.now() / 1000), ...step, ...(got === undefined ? {} : { got }) }); }
     catch (e) { bad++; notes.push({ i, ...step, error: e.message }); console.log("step", i, "failed"); try { run.shot(`failed-${i}`); } catch {} }
   }
 } catch (e) { bad++; notes.push({ error: e.message }); console.log("could not start"); }
 finally {
-  film?.kill("SIGINT"); await sleep(2500);
+  if (film) await run.film(0);
   writeFileSync("out/notes.json", JSON.stringify(notes, null, 1));
   if (sid) await call("DELETE", "").catch(() => {});
   server.kill();
