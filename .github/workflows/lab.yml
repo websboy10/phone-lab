@@ -1,0 +1,43 @@
+name: lab
+on:
+  workflow_dispatch:
+    inputs:
+      phones: { description: 'JSON list of {"os","ios","device"}', required: true }
+      plan: { description: "which plan", required: true, default: "A" }
+permissions:
+  contents: read
+jobs:
+  ios:
+    strategy:
+      fail-fast: false
+      matrix:
+        phone: ${{ fromJSON(inputs.phones) }}
+    runs-on: ${{ matrix.phone.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: start the phone
+        run: |
+          id=$(xcrun simctl list devices available -j | node -e '
+            const [, ios, name] = process.argv, all = JSON.parse(require("fs").readFileSync(0)).devices;
+            const hit = Object.entries(all).filter(([k]) => k.endsWith("iOS-" + ios.replaceAll(".", "-"))).flatMap(([, d]) => d).find((d) => d.name === name);
+            if (!hit) { console.error(Object.entries(all).map(([k, d]) => k + ": " + d.map((x) => x.name).join(", ")).join("\n")); process.exit(1); }
+            console.log(hit.udid)' "${{ matrix.phone.ios }}" "${{ matrix.phone.device }}")
+          echo "UDID=$id" >> "$GITHUB_ENV"
+          (xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" > /dev/null) &
+          npm install --silent --no-fund --no-audit -g appium@4 > /dev/null
+          appium driver install xcuitest > /dev/null 2>&1
+          appium driver run xcuitest download-wda-sim -- --outdir="$PWD/wda" --platform=iOS > wda.log 2>&1 || tail -5 wda.log
+          wait
+      - name: run
+        env:
+          PLAN: ${{ secrets[format('PLAN_{0}', inputs.plan)] }}
+          IOS: ${{ matrix.phone.ios }}
+        run: node lab.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.phone.device }} ${{ matrix.phone.ios }}
+          path: out
+          retention-days: 1
