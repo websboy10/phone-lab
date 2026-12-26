@@ -1,4 +1,5 @@
 name: lab
+run-name: ${{ inputs.plan }}
 on:
   workflow_dispatch:
     inputs:
