@@ -33,7 +33,17 @@ async function find(using, value, ms = 8000) {
 }
 const pick = `const want = arguments[0], b = [...document.querySelectorAll("a,button,[role=button],label,input,textarea,summary,select")].filter((e) => e.getClientRects().length && !e.closest("[inert]"));
   const e = want.startsWith("=") ? b.find((e) => (e.getAttribute("aria-label") || e.textContent).trim() === want.slice(1)) || b.find((e) => (e.getAttribute("aria-label") || e.textContent).trim().startsWith(want.slice(1))) : document.querySelector(want);`;
-/** Where the page starts on the glass: the web view's own frame, plus how far the keyboard has pushed the page. */
+/** Where the page starts on the glass. iOS says something else on every version, so a finger is put down once and the page says where it felt it. */
+let origin;
+async function start() {
+  for (let i = 0; !origin && i < 4; i++) { // the first one may only take away a hint of Safari's
+    await context(false); await js("window.__felt = null; const f = (e) => { e.preventDefault(); e.stopImmediatePropagation(); const t = e.touches?.[0] ?? e; window.__felt ??= [t.clientX, t.clientY]; }; for (const k of ['touchstart', 'touchend', 'click']) { addEventListener(k, f, { capture: true, passive: false }); setTimeout(() => removeEventListener(k, f, true), 2500); }");
+    await tapAt(200, 300); await context(false); const felt = await js("return window.__felt"); await sleep(2600);
+    if (felt) origin = { x: 200 - felt[0], y: 300 - felt[1] };
+  }
+  if (!origin) throw new Error("the page does not feel the finger");
+  return origin;
+}
 async function tapAt(x, y) { await context(true); await mobile("tap", { x: Math.round(x), y: Math.round(y) }); await sleep(250); }
 async function onGlass(sel) {
   await context(false);
@@ -44,9 +54,8 @@ async function onGlass(sel) {
     if (Date.now() > end) throw new Error("not on the page: " + sel);
     await sleep(400);
   }
-  await context(true);
-  const w = await call("GET", `/element/${await find("class name", "XCUIElementTypeWebView")}/rect`);
-  return { x: w.x + r.x, y: w.y + r.y };
+  const at = await start();
+  return { x: at.x + r.x, y: at.y + r.y };
 }
 
 let film;
@@ -60,7 +69,7 @@ const run = {
   async at([x, y]) { await context(true); const s = await call("GET", "/window/rect"); await tapAt(x <= 1 ? x * s.width : x, y <= 1 ? y * s.height : y); },
   async swipe([x1, y1, x2, y2, seconds = 0.05]) { await context(true); const s = await call("GET", "/window/rect"); await mobile("dragFromToForDuration", { duration: seconds, fromX: x1 * s.width, fromY: y1 * s.height, toX: x2 * s.width, toY: y2 * s.height }); },
   async js(code) { await context(false); return js(code); },
-  async turn(way) { await context(true); await call("POST", "/orientation", { orientation: way }); await sleep(1200); },
+  async turn(way) { await context(true); origin = undefined; await call("POST", "/orientation", { orientation: way }); await sleep(1200); },
   async source(name) { await context(true); writeFileSync(`out/${name}.xml`, await call("GET", "/source")); },
   async home() { await context(true); await mobile("pressButton", { name: "home" }); await sleep(1200); },
   async safari() { await context(true); await mobile("activateApp", { bundleId: "com.apple.mobilesafari" }); await sleep(1500); },
@@ -78,11 +87,11 @@ try {
   for (let i = 0; i < 60; i++) { try { await fetch(HUB + "/status"); break; } catch { await sleep(500); } }
   const app = ["wda/WebDriverAgentRunner-Runner.app"].find(existsSync);
   const caps = { platformName: "iOS", browserName: "Safari", "appium:automationName": "XCUITest", "appium:udid": UDID, "appium:platformVersion": IOS, "appium:newCommandTimeout": 600, "appium:wdaLaunchTimeout": 400_000, "appium:simulatorStartupTimeout": 480_000, "appium:isHeadless": true, "appium:safariInitialUrl": "about:blank", "appium:webviewConnectTimeout": 90_000, "appium:connectHardwareKeyboard": false, "appium:forceSimulatorSoftwareKeyboardPresence": true, ...(app ? { "appium:usePreinstalledWDA": true, "appium:prebuiltWDAPath": process.cwd() + "/" + app } : {}) };
-  const start = async (c) => { sid = (await call("POST", "/session", { capabilities: { alwaysMatch: c } })).sessionId; };
-  try { await start(caps).catch(() => start(caps)); }
+  const open = async (c) => { sid = (await call("POST", "/session", { capabilities: { alwaysMatch: c } })).sessionId; };
+  try { await open(caps).catch(() => open(caps)); }
   catch (e) { // Safari does not let us into the page: fingers and pictures still work
     notes.push({ note: "no way into the page: " + e.message }); console.log("without the page");
-    const { browserName, "appium:safariInitialUrl": _, ...bare } = caps; await start({ ...bare, "appium:bundleId": "com.apple.mobilesafari" }); web = false;
+    const { browserName, "appium:safariInitialUrl": _, ...bare } = caps; await open({ ...bare, "appium:bundleId": "com.apple.mobilesafari" }); web = false;
   }
   console.log("safari is open", Math.round(performance.now() / 1000));
   for (const [i, step] of steps.entries()) {
