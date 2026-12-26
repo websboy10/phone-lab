@@ -26,7 +26,7 @@ jobs:
             if (!hit) { console.error(Object.entries(all).map(([k, d]) => k + ": " + d.map((x) => x.name).join(", ")).join("\n")); process.exit(1); }
             console.log(hit.udid)' "${{ matrix.phone.ios }}" "${{ matrix.phone.device }}")
           echo "UDID=$id" >> "$GITHUB_ENV"
-          (xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" > /dev/null) &
+          (xcrun simctl bootstatus "$id" -b > /dev/null; echo "booted after $SECONDS s") &
           npm install --silent --no-fund --no-audit -g appium@4 > /dev/null
           appium driver install xcuitest > /dev/null 2>&1
           appium driver run xcuitest download-wda-sim -- --outdir="$PWD/wda" --platform=iOS > wda.log 2>&1 || tail -5 wda.log
