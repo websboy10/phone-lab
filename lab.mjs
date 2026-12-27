@@ -58,7 +58,8 @@ async function onGlass(sel) {
   return { x: at.x + r.x, y: at.y + r.y };
 }
 
-let film;
+let film, rect;
+const glass = async () => (rect ??= await call("GET", "/window/rect")); // asked once: an app opened from its icon does not answer
 const run = {
   async go(u) { await context(false).catch(() => {}); if (web) await call("POST", "/url", { url: u }); else { sim("openurl", UDID, u); await sleep(2500); } },
   wait: (ms) => sleep(ms),
@@ -66,10 +67,10 @@ const run = {
   async tap(sel) { const p = await onGlass(sel); await tapAt(p.x, p.y); },
   async type(text) { await context(true); await mobile("keys", { keys: [...text] }).catch(async () => { const e = await find("class name", "XCUIElementTypeKeyboard"); await call("POST", `/element/${e}/value`, { text }); }); },
   async native(label) { await context(true); const e = await find("-ios predicate string", `(label == "${label}" OR name == "${label}") AND visible == 1`); await call("POST", `/element/${e}/click`); },
-  async at([x, y]) { await context(true); const s = await call("GET", "/window/rect"); await tapAt(x <= 1 ? x * s.width : x, y <= 1 ? y * s.height : y); },
-  async swipe([x1, y1, x2, y2, seconds = 0.05]) { await context(true); const s = await call("GET", "/window/rect"); await mobile("dragFromToForDuration", { duration: seconds, fromX: x1 * s.width, fromY: y1 * s.height, toX: x2 * s.width, toY: y2 * s.height }); },
+  async at([x, y]) { await context(true); const s = await glass(); await tapAt(x <= 1 ? x * s.width : x, y <= 1 ? y * s.height : y); },
+  async swipe([x1, y1, x2, y2, seconds = 0.05]) { await context(true); const s = await glass(); await mobile("dragFromToForDuration", { duration: seconds, fromX: x1 * s.width, fromY: y1 * s.height, toX: x2 * s.width, toY: y2 * s.height }); },
   async js(code) { await context(false); return js(code); },
-  async turn(way) { await context(true); origin = undefined; await call("POST", "/orientation", { orientation: way }); await sleep(1200); },
+  async turn(way) { await context(true); origin = rect = undefined; await call("POST", "/orientation", { orientation: way }); await sleep(1200); },
   async source(name) { await context(true); writeFileSync(`out/${name}.xml`, await call("GET", "/source")); },
   async home() { await context(true); await mobile("pressButton", { name: "home" }); await sleep(1200); },
   async safari() { await context(true); await mobile("activateApp", { bundleId: "com.apple.mobilesafari" }); await sleep(1500); },
@@ -94,7 +95,7 @@ try {
     const { browserName, "appium:safariInitialUrl": _, ...bare } = caps; await open({ ...bare, "appium:bundleId": "com.apple.mobilesafari" }); web = false;
   }
   console.log("safari is open", Math.round(performance.now() / 1000));
-  try { await context(true); await call("POST", `/element/${await find("-ios predicate string", 'label == "Close" AND visible == 1', 1500)}/click`); } catch {} // Safari's own hint for somebody new
+  try { await context(true); await glass(); await call("POST", `/element/${await find("-ios predicate string", 'label == "Close" AND visible == 1', 1500)}/click`); } catch {} // Safari's own hint for somebody new
   for (const [i, step] of steps.entries()) {
     if (performance.now() > 17 * 60_000) { bad++; notes.push({ i, error: "no time left" }); break; }
     const [[what, arg]] = Object.entries(step);
