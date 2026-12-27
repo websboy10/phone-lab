@@ -105,7 +105,7 @@ try {
     const { browserName, "appium:safariInitialUrl": _, ...bare } = caps; await open({ ...bare, "appium:bundleId": "com.apple.mobilesafari" }); web = false;
   }
   console.log("safari is open", Math.round(performance.now() / 1000));
-  try { await context(true); await glass(); await call("POST", `/element/${await find("-ios predicate string", 'label == "Close" AND visible == 1', 1500)}/click`); } catch {} // Safari's own hint for somebody new
+  try { await context(true); if ((await glass()).width < 600) await call("POST", `/element/${await find("-ios predicate string", 'label == "Close" AND visible == 1', 1500)}/click`); } catch {} // Safari's own hint for somebody new
   for (const [i, step] of steps.entries()) {
     if (performance.now() > 17 * 60_000) { bad++; notes.push({ i, error: "no time left" }); break; }
     const [[what, arg]] = Object.entries(step);
