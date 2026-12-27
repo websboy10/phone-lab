@@ -1,6 +1,7 @@
 // Follows PLAN (JSON, a list of steps) in Safari on the simulator $UDID. Prints step numbers only; everything seen goes to out/.
 import { spawn, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, openSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const { UDID, IOS, PLAN } = process.env, HUB = "http://127.0.0.1:4723", steps = JSON.parse(PLAN), notes = [];
@@ -11,8 +12,12 @@ const server = spawn("appium", ["--log-level", "info", "--relaxed-security"], { 
 
 let sid;
 async function call(method, path, body) {
-  const r = await fetch(HUB + (sid ? `/session/${sid}` : "") + path, { method, headers: { "Content-Type": "application/json" }, body: method === "POST" ? JSON.stringify(body ?? {}) : undefined, signal: AbortSignal.timeout(420_000) });
-  const { value } = await r.json();
+  // node's own fetch gives up after five minutes, a slow Mac needs longer to open Safari
+  const text = await new Promise((ok, no) => {
+    const r = request(HUB + (sid ? `/session/${sid}` : "") + path, { method, headers: { "Content-Type": "application/json" }, timeout: 600_000 }, (a) => { let t = ""; a.setEncoding("utf8"); a.on("data", (d) => (t += d)); a.on("end", () => ok(t)); });
+    r.on("timeout", () => r.destroy(new Error("no answer in ten minutes"))); r.on("error", no); r.end(method === "POST" ? JSON.stringify(body ?? {}) : undefined);
+  });
+  const { value } = JSON.parse(text);
   if (value?.error) throw new Error(`${value.error}: ${String(value.message).slice(0, 400)}`);
   return value;
 }
