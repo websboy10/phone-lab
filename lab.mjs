@@ -68,7 +68,7 @@ const glass = async () => (rect ??= await call("GET", "/window/rect")); // asked
 const run = {
   async go(u) { await context(false).catch(() => {}); if (web) await call("POST", "/url", { url: u }); else { sim("openurl", UDID, u); await sleep(2500); } },
   wait: (ms) => sleep(ms),
-  shot(name) { sim("io", UDID, "screenshot", `out/${name}.png`); },
+  async shot(name) { try { sim("io", UDID, "screenshot", `out/${name}.png`); } catch { await context(true); writeFileSync(`out/${name}.png`, await call("GET", "/screenshot"), "base64"); } }, // a phone that folds has two screens, simctl does not know which
   async tap(sel) { const p = await onGlass(sel); await tapAt(p.x, p.y); },
   async type(text) { await context(true); await mobile("keys", { keys: [...text] }).catch(async () => { const e = await find("class name", "XCUIElementTypeKeyboard"); await call("POST", `/element/${e}/value`, { text }); }); },
   async native(label) { await context(true); const e = await find("-ios predicate string", `(label == "${label}" OR name == "${label}") AND visible == 1`); await call("POST", `/element/${e}/click`); },
@@ -110,7 +110,7 @@ try {
     if (performance.now() > 17 * 60_000) { bad++; notes.push({ i, error: "no time left" }); break; }
     const [[what, arg]] = Object.entries(step);
     try { const got = await run[what](arg); notes.push({ i, at: Math.round(performance.now() / 1000), ...step, ...(got === undefined ? {} : { got }) }); }
-    catch (e) { bad++; notes.push({ i, ...step, error: e.message }); console.log("step", i, "failed"); try { run.shot(`failed-${i}`); } catch {} }
+    catch (e) { bad++; notes.push({ i, ...step, error: e.message }); console.log("step", i, "failed"); await run.shot(`failed-${i}`).catch(() => {}); }
   }
 } catch (e) { bad++; notes.push({ error: e.message }); console.log("could not start"); }
 finally {
