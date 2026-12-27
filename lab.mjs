@@ -75,20 +75,25 @@ const run = {
   async home() { await context(true); await mobile("pressButton", { name: "home" }); await sleep(1200); },
   async safari() { await context(true); await mobile("activateApp", { bundleId: "com.apple.mobilesafari" }); await sleep(1500); },
   async app(id) { await context(true); await mobile("activateApp", { bundleId: id }); await sleep(1500); },
+  async attach(id) { // go on in an app that is open already, such as a page opened from its icon (com.apple.webapp)
+    await call("DELETE", ""); sid = undefined; rect = origin = undefined; web = false;
+    const { browserName, "appium:safariInitialUrl": _, ...bare } = caps;
+    await open({ ...bare, "appium:bundleId": id, "appium:autoLaunch": false, "appium:forceAppLaunch": false, "appium:shouldTerminateApp": false, "appium:noReset": true }); await sleep(1000);
+  },
   language() {}, // done before Safari starts, see below
   async film(on) { if (on) film = spawn("xcrun", ["simctl", "io", UDID, "recordVideo", "--codec=h264", `out/${on}.mp4`], { stdio: "ignore" }); else { film?.kill("SIGINT"); film = undefined; await sleep(2500); } }, // seconds only: it slows the phone down and takes hundreds of megabytes
   text(size) { sim("ui", UDID, "content_size", size); },
   look(mode) { sim("ui", UDID, "appearance", mode); },
 };
 
+const app = ["wda/WebDriverAgentRunner-Runner.app"].find(existsSync);
+const caps = { platformName: "iOS", browserName: "Safari", "appium:automationName": "XCUITest", "appium:udid": UDID, "appium:platformVersion": IOS, "appium:newCommandTimeout": 600, "appium:wdaLaunchTimeout": 400_000, "appium:simulatorStartupTimeout": 480_000, "appium:isHeadless": true, "appium:waitForIdleTimeout": 0, "appium:waitForQuiescence": false, "appium:safariInitialUrl": "about:blank", "appium:webviewConnectTimeout": 90_000, "appium:connectHardwareKeyboard": false, "appium:forceSimulatorSoftwareKeyboardPresence": true, ...(app ? { "appium:usePreinstalledWDA": true, "appium:prebuiltWDAPath": process.cwd() + "/" + app } : {}) };
+const open = async (c) => { sid = (await call("POST", "/session", { capabilities: { alwaysMatch: c } })).sessionId; };
 let bad = 0;
 try {
   const { language } = steps.find((s) => s.language) ?? {};
   if (language) { sim("spawn", UDID, "defaults", "write", "-g", "AppleLanguages", "-array", language); sim("shutdown", UDID); sim("boot", UDID); sim("bootstatus", UDID); }
   for (let i = 0; i < 60; i++) { try { await fetch(HUB + "/status"); break; } catch { await sleep(500); } }
-  const app = ["wda/WebDriverAgentRunner-Runner.app"].find(existsSync);
-  const caps = { platformName: "iOS", browserName: "Safari", "appium:automationName": "XCUITest", "appium:udid": UDID, "appium:platformVersion": IOS, "appium:newCommandTimeout": 600, "appium:wdaLaunchTimeout": 400_000, "appium:simulatorStartupTimeout": 480_000, "appium:isHeadless": true, "appium:waitForIdleTimeout": 0, "appium:waitForQuiescence": false, "appium:safariInitialUrl": "about:blank", "appium:webviewConnectTimeout": 90_000, "appium:connectHardwareKeyboard": false, "appium:forceSimulatorSoftwareKeyboardPresence": true, ...(app ? { "appium:usePreinstalledWDA": true, "appium:prebuiltWDAPath": process.cwd() + "/" + app } : {}) };
-  const open = async (c) => { sid = (await call("POST", "/session", { capabilities: { alwaysMatch: c } })).sessionId; };
   try { await open(caps).catch(() => open(caps)); }
   catch (e) { // Safari does not let us into the page: fingers and pictures still work
     notes.push({ note: "no way into the page: " + e.message }); console.log("without the page");
